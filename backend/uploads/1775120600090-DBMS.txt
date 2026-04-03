@@ -1,0 +1,1 @@
+Database Management Systems (DBMS) are used to store and manage data efficiently. They include relational databases, SQL, normalization, and indexing. DBMS ensures data integrity, security, and efficient retrieval.

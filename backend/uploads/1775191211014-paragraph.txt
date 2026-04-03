@@ -1,0 +1,36 @@
+cat > course.txt << 'EOF'
+COURSE: Data Science Bootcamp - 12 Week Curriculum
+
+Week 1-2: Python Programming Fundamentals
+- Variables, data types, loops, functions
+- NumPy for numerical computing
+- Pandas for data manipulation
+
+Week 3-4: Data Visualization
+- Matplotlib for basic plots
+- Seaborn for statistical visualizations
+- Plotly for interactive dashboards
+
+Week 5-6: Statistics for Data Science
+- Descriptive statistics (mean, median, mode)
+- Probability distributions
+- Hypothesis testing
+- Correlation and regression
+
+Week 7-8: Machine Learning Basics
+- Supervised learning (classification, regression)
+- Unsupervised learning (clustering)
+- Model evaluation metrics
+
+Week 9-10: Advanced ML
+- Ensemble methods (Random Forest, XGBoost)
+- Feature engineering
+- Cross-validation
+
+Week 11-12: Capstone Project
+- Real-world data analysis
+- Model deployment
+- Presentation skills
+EOF
+
+curl -X POST http://localhost:5000/api/generate -F "file=@course.txt"
