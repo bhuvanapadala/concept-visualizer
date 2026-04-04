@@ -5,7 +5,6 @@ import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import pdfParse from 'pdf-parse';
 import { fileURLToPath } from 'url';
 
@@ -15,7 +14,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -113,161 +112,159 @@ function validateAndFixVisualization(viz) {
 function buildPrompt(userInput) {
     const forcedType = detectVisualizationType(userInput);
   return `
-You are an expert educator + visual architect.
+You are a Visualization Architect.
 
-Your job is to convert the given content into a HIGH-QUALITY structured visualization.
-
-FORCE VISUALIZATION TYPE: ${forcedType}
-
-IMPORTANT:
-You MUST strictly use this type: ${forcedType}
-Do NOT choose any other type.
+TASK:
+Convert input into a CLEAN, STRUCTURED, EDUCATIONAL visualization.
 
 INPUT:
 ${userInput}
 
 ------------------------------------
-🔥 CORE GOAL:
-- The visualization must HELP A STUDENT LEARN deeply
-- Nodes must contain REAL INFORMATION (not keywords)
-- Each node should explain something useful
+
+TYPE:
+Choose ONE based on meaning:
+- Concepts → mindmap
+- Process/steps → flowchart
+- Learning path → roadmap
+- Data → chart (bar/line/pie)
 
 ------------------------------------
-🎯 AUTO TYPE SELECTION:
-Choose BEST type based on input:
 
-- Contains concepts, topics, categories, definitions → mindmap
-- Contains steps, sequence, process flow, decisions  → flowchart
-- Contains phases, stages, timeline, progression , Learning path , courses , subjects → roadmap
-- Contains numbers, percentages, comparisons → barchart/linechart/piechart
-Contains mixed or corrupted data → flowchart (cleaning pipeline)
+RULES:
 
-------------------------------------
-📌 NODE RULES:
-- NO vague labels (❌ "Overview", ❌ "Concept", ❌ "Thing")
-- Each node must contain MEANINGFUL NODES and no disconnected or orphan nodes
-- Labels should be slightly descriptive (2-3 words allowed)
-- Cover ALL important aspects of input
-- Add sub-levels where needed (depth is important)
+NODES:
+- Meaningful labels (2–4 words)
+- No vague terms
+- No duplicates
+- Cover key ideas only
 
-------------------------------------
-📌 STRUCTURE RULES:
+STRUCTURE:
 
-👉 MINDMAP:
-- ONE central root
-- Branch into multiple main ideas
-- Each branch must have sub-details not more than 3 or 4 words
-- Tree structure (NO cross links) and can be any deeper and any number of sub nodes
+Mindmap:
+- One root → branches → sub-branches
+- Tree only (no cross links)
 
-👉 FLOWCHART:
-- MUST start with "Start"
-- MUST end with "End"
-- Include processes + decisions
-- Every decision must have 2 paths (Yes/No)
-- NO broken paths
-- NO overlapping of nodes
+Flowchart:
+- Start → steps/decisions → End
+- Decisions → Yes/No
+- No broken paths
 
-👉 ROADMAP:
+Roadmap:
+- Level 0: goal
+- Level 1: phases
+- Level 2: tasks
+- Level 3: milestone per phase
 
-- Root node (Level 0):
-  → Single central goal node
+Charts:
+- No edges
+- Numeric values only
 
-- Phase nodes (Level 1):
-  → required number of phases
-  → Spread horizontally (like columns)
-
-- Task nodes (Level 2):
-  → Each phase can have any number of tasks based on input
-  → Tasks should be SHORT (2–4 words)
-  → Placed under their phase
-
-- Milestone nodes (Level 3):
-  → One per phase
-  → Acts as connector to next phase
-
-
-👉 CHARTS:
-- NO edges
-- Nodes must have numeric values
+EDGES:
+- All nodes connected
+- Logical parent-child only
+- No orphan or random links
 
 ------------------------------------
-📌 EDGE RULES:
-- Every node must be connected
-- NO disconnected nodes or orphan nodes in any visualization
-- NO random linking
-- Logical parent-child relationships only
 
-IMPORTANT:
-- Let the ACTUAL input content decide the visualization type
-- You should strictly give proper visualization 
-
-------------------------------------
-📌 OUTPUT FORMAT (STRICT JSON ONLY):
+OUTPUT (JSON ONLY):
 
 {
-  "type": "mindmap | flowchart | roadmap | barchart | linechart | piechart",
-  "nodes": [
-    { "id": "n1", "label": "Detailed meaningful text", "level": 0 }
-  ],
-  "edges": [
-    { "id": "e1", "source": "n1", "target": "n2", "label": "optional" }
-  ]
+  "type": "",
+  "nodes": [{ "id": "n1", "label": "", "level": 0 }],
+  "edges": [{ "source": "n1", "target": "n2" }]
 }
 
 ------------------------------------
-✅ FINAL CHECK (MANDATORY BEFORE OUTPUT):
-- No vague nodes
-- No missing connections
-- Give visualization which is most suitable to given input
-- No broken flow
-- Information is sufficient for learning
 
-------------------------------------
-
-Generate ONLY JSON. No explanation.
+Return ONLY JSON.
 `;
 }
 
 // Generate visualization using OpenRouter
 async function generateVisualization(text) {
   try {
-    console.log(`Generating visualization from: ${text}`);
+  console.log(`Generating visualization from: ${text}`);
 
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.5-flash-lite"
-    });
+  const prompt = buildPrompt(text);
 
-    const prompt = buildPrompt(text);
+  const MODELS = [
+    "llama-3.3-70b-versatile",   
+    "llama-3.1-8b-instant",
+    "qwen/qwen3-32b"     
+  ];
 
-    const result = await model.generateContent(prompt);
-    let aiResponse = await result.response.text();
+  let visualization = null;
 
-    console.log("AI Response received");
+  for (const model of MODELS) {
+    try {
+      console.log("Trying Groq model:", model);
 
-    aiResponse = aiResponse.replace(/```json\n?/g, '').replace(/```\n?/g, '').trim();
+      const response = await axios.post(
+        "https://api.groq.com/openai/v1/chat/completions",
+        {
+          model,
+          messages: [
+            {
+              role: "system",
+              content: "Return ONLY valid JSON. No explanation. No markdown."
+            },
+            {
+              role: "user",
+              content: prompt
+            }
+          ],
+          temperature: 0.2
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
+            "Content-Type": "application/json"
+          },
+          timeout: 10000
+        }
+      );
 
-    const jsonMatch = aiResponse.match(/\{[\s\S]*\}/);
+      let content = response.data.choices[0].message.content;
 
-    if (!jsonMatch) {
-      throw new Error("No valid JSON found");
+      console.log("RAW:", content.substring(0, 150));
+
+      // 🔥 Clean markdown
+      content = content.trim();
+      if (content.startsWith("```")) {
+        content = content.replace(/```json|```/g, "").trim();
+      }
+
+      visualization = JSON.parse(content);
+
+      console.log(`✅ Success with ${model}`);
+      break;
+
+    } catch (err) {
+      console.log(`❌ Failed: ${model}`);
+      continue;
     }
-
-    const visualization = JSON.parse(jsonMatch[0]);
-
-    const validViz = validateAndFixVisualization(visualization);
-
-    if (!validViz) {
-      throw new Error('Generated visualization has insufficient nodes');
-    }
-
-    console.log(`✅ Generated ${validViz.type} with ${validViz.nodes.length} nodes`);
-
-    return validViz;
-
-  } catch (error) {
-    console.error("AI generation error:", error.message);
-    throw error;
   }
+
+  if (!visualization) {
+    throw new Error("All Groq models failed");
+  }
+
+  // ✅ Validate
+  const validViz = validateAndFixVisualization(visualization);
+
+  if (!validViz) {
+    throw new Error('Generated visualization has insufficient nodes');
+  }
+
+  console.log(`✅ Generated ${validViz.type} with ${validViz.nodes.length} nodes`);
+
+  return validViz;
+
+} catch (error) {
+  console.error("AI generation error:", error.message);
+  throw error;
+}
 }
 
 // API Endpoint (unchanged)
@@ -358,5 +355,4 @@ app.get('/api/health', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
-  console.log(`🔑 Gemini Key: ${process.env.GEMINI_API_KEY ? '✓ Configured' : '✗ Missing'}`);
 });
