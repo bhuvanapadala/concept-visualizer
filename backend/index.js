@@ -5,6 +5,7 @@ import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
 import dotenv from 'dotenv';
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import pdfParse from 'pdf-parse';
 import { fileURLToPath } from 'url';
 
@@ -14,7 +15,7 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -61,8 +62,7 @@ async function extractPDFText(filePath) {
       .replace(/[^\x00-\x7F]/g, '')
       .trim();
     
-    console.log("Extracted text length:", extractedText.length);
-
+    console.log(`PDF extracted: ${extractedText.length} characters`);
     return extractedText;
   } catch (err) {
     console.error("PDF extraction error:", err.message);
@@ -113,154 +113,178 @@ function validateAndFixVisualization(viz) {
 function buildPrompt(userInput) {
     const forcedType = detectVisualizationType(userInput);
   return `
-You are an expert Visualization Architect and Educator.
-Your job is to convert the given content into a CLEAN, STRUCTURED, and HIGH-QUALITY visualization.
+You are an expert educator + visual architect.
+
+Your job is to convert the given content into a HIGH-QUALITY structured visualization.
+
+FORCE VISUALIZATION TYPE: ${forcedType}
+
+IMPORTANT:
+You MUST strictly use this type: ${forcedType}
+Do NOT choose any other type.
+
 INPUT:
 ${userInput}
+
 ------------------------------------
-CORE GOAL:
-Make visualization EASY TO UNDERSTAND
-Focus on CLARITY and LEARNING DEEPLY
-Avoid clutter, unnecessary nodes, and confusion
+🔥 CORE GOAL:
+- The visualization must HELP A STUDENT LEARN deeply
+- Nodes must contain REAL INFORMATION (not keywords)
+- Each node should explain something useful
+
 ------------------------------------
 🎯 AUTO TYPE SELECTION:
-Choose ONE best type based on input or meaning (not just keywords):
--concepts/topics/categories/definitions/knowledge structure → mindmap
--steps/sequence/process/workflow/decisions → flowchart
--phases/stages/timeline/progression/Learning path → use roadmap
--numeric/comparative data → use chart(bar/line/pie)
+Choose BEST type based on input:
+
+- Contains concepts, topics, categories, definitions → mindmap
+- Contains steps, sequence, process flow, decisions  → flowchart
+- Contains phases, stages, timeline, progression , Learning path , courses , subjects → roadmap
+- Contains numbers, percentages, comparisons → barchart/linechart/piechart
+Contains mixed or corrupted data → flowchart (cleaning pipeline)
+
 ------------------------------------
-RULES:
-NODEs:
+📌 NODE RULES:
 - NO vague labels (❌ "Overview", ❌ "Concept", ❌ "Thing")
-- Keep labels short but informative (2–4 words)
-- Cover all key ideas and no duplicates
-- Add sub-levels where needed
-STRUCTURE:
-MINDMAP:
+- Each node must contain MEANINGFUL NODES and no disconnected or orphan nodes
+- Labels should be slightly descriptive (2-3 words allowed)
+- Cover ALL important aspects of input
+- Add sub-levels where needed (depth is important)
+
+------------------------------------
+📌 STRUCTURE RULES:
+
+👉 MINDMAP:
 - ONE central root
 - Branch into multiple main ideas
-- Add sub-details to each branch
-- STRICTLY Tree structure (NO cross links),can be deeper
-FLOWCHART:
+- Each branch must have sub-details not more than 3 or 4 words
+- Tree structure (NO cross links) and can be any deeper and any number of sub nodes
+
+👉 FLOWCHART:
 - MUST start with "Start"
 - MUST end with "End"
 - Include processes + decisions
 - Every decision must have 2 paths (Yes/No)
-- NO broken paths or floating or overlapping paths
-ROADMAP:
-- Level 0 → Single main goal
-- Level 1 → Phases
-- Level 2 → Tasks under each phase
-- Level 3 → One milestone per phase should act as connector between phases
-- Maintain logical progression
-CHARTS:
+- NO broken paths
+- NO overlapping of nodes
+
+👉 ROADMAP:
+
+- Root node (Level 0):
+  → Single central goal node
+
+- Phase nodes (Level 1):
+  → required number of phases
+  → Spread horizontally (like columns)
+
+- Task nodes (Level 2):
+  → Each phase can have any number of tasks based on input
+  → Tasks should be SHORT (2–4 words)
+  → Placed under their phase
+
+- Milestone nodes (Level 3):
+  → One per phase
+  → Acts as connector to next phase
+
+
+👉 CHARTS:
 - NO edges
 - Nodes must have numeric values
-EDGES:
-- Every node must be connected.NO disconnected or orphan nodes
-- NO random or cross connections
-- Every visualization should have 4-6 sublevels and each level can have 5 to 8 nodes and each node can have 3 to 5 child nodes 
-- Logical parent-child relationships only
+
 ------------------------------------
-OUTPUT(STRICT JSON ONLY):
+📌 EDGE RULES:
+- Every node must be connected
+- NO disconnected nodes or orphan nodes in any visualization
+- NO random linking
+- Logical parent-child relationships only
+
+IMPORTANT:
+- Let the ACTUAL input content decide the visualization type
+- You should strictly give proper visualization 
+
+------------------------------------
+📌 OUTPUT FORMAT (STRICT JSON ONLY):
+
 {
   "type": "mindmap | flowchart | roadmap | barchart | linechart | piechart",
-  "nodes": [{"id": "n1","label": "meaningful text","level": 0}],
-  "edges": [{"id": "e1","source": "n1","target": "n2","label": ""}]
+  "nodes": [
+    { "id": "n1", "label": "Detailed meaningful text", "level": 0 }
+  ],
+  "edges": [
+    { "id": "e1", "source": "n1", "target": "n2", "label": "optional" }
+  ]
 }
+
 ------------------------------------
 ✅ FINAL CHECK (MANDATORY BEFORE OUTPUT):
-- No vague or orphan or unnecessary nodes
-- No missing connections and No broken flow
+- No vague nodes
+- No missing connections
+- Give visualization which is most suitable to given input
+- No broken flow
 - Information is sufficient for learning
-RETURN ONLY JSON. No explanation.
+- Don't give pdf or paragraph data as linear structures
+
+------------------------------------
+
+Generate ONLY JSON. No explanation.
 `;
+}
 
 // Generate visualization using OpenRouter
 async function generateVisualization(text) {
-  try {
-  console.log(`Generating visualization from: ${text}`);
+  MODELS = [
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.5-pro",
+        "gemini-1.5-flash",
+        "gemini-1.5-pro",
+        "gemini-3.1-pro",
+        "gemini-3.1-flash-lite",
+        "gemini-3-flash",
+        "gemini-3-flash-live",
+        "gemini-2-flash",
+        "gemini-2-flash-lite",
+        "gemini-2-flash-lite",
+        "google/gemma-3-1b",
+        "google/gemma-3-4b",
+        "google/gemma-3-2b",
+        "google/gemma-4-26b",
+        "google/gemma-4-31b"
+        
+    ];
 
-  const prompt = buildPrompt(text);
-
-  const MODELS = [
-    "llama-3.3-70b-versatile",   
-    "llama-3.1-8b-instant",
-    "qwen/qwen3-32b"     
-  ];
-
-  let visualization = null;
-
-  for (const model of MODELS) {
+    for (const modelName of MODELS) {
     try {
-      console.log("Trying Groq model:", model);
+      console.log(`Trying model: ${modelName}`);
 
-      const response = await axios.post(
-        "https://api.groq.com/openai/v1/chat/completions",
-        {
-          model,
-          messages: [
-            {
-              role: "system",
-              content: "Return ONLY valid JSON. No explanation. No markdown."
-            },
-            {
-              role: "user",
-              content: prompt
-            }
-          ],
-          temperature: 0.2
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
-            "Content-Type": "application/json"
-          },
-          timeout: 30000
-        }
-      );
+      const model = genAI.getGenerativeModel({ model: modelName });
 
-      let content = response.data.choices[0].message.content;
+      const result = await model.generateContent(prompt);
+      const response = await result.response;
+      let content = response.text();
 
-      console.log("RAW:", content.substring(0, 150));
+      console.log("RAW RESPONSE:", content.slice(0, 200));
 
-      // 🔥 Clean markdown
       content = content.trim();
+
+      // Remove markdown formatting
       if (content.startsWith("```")) {
-        content = content.replace(/```json|```/g, "").trim();
+        content = content.replace(/```json/g, "").replace(/```/g, "").trim();
       }
 
-      visualization = JSON.parse(content);
+      const parsedJson = JSON.parse(content);
 
-      console.log(`✅ Success with ${model}`);
-      break;
+      return parsedJson;
 
-    } catch (err) {
-      console.log(`❌ Failed: ${model}`);
+    } catch (e) {
+      console.log(`❌ Model failed: ${modelName} → ${e.message}`);
       continue;
     }
   }
 
-  if (!visualization) {
-    throw new Error("All Groq models failed");
-  }
+  return {
+    error: "All Gemini models failed"
+  };
 
-  // ✅ Validate
-  const validViz = validateAndFixVisualization(visualization);
-
-  if (!validViz) {
-    throw new Error('Generated visualization has insufficient nodes');
-  }
-
-  console.log(`✅ Generated ${validViz.type} with ${validViz.nodes.length} nodes`);
-
-  return validViz;
-
-} catch (error) {
-  console.error("AI generation error:", error.message);
-  throw error;
-}
 }
 
 // API Endpoint (unchanged)
@@ -307,9 +331,11 @@ function detectVisualizationType(input) {
     text.includes("course") ||
     text.includes("syllabus") ||
     text.includes("become") ||
-    text.includes("developer") ||
+    text.includes("progression") ||
     text.includes("role") ||
-    text.includes("engineer")
+    text.includes("phases") ||
+    text.includes("stages") ||
+    text.includes("Learning path")
   ) {
     return "roadmap";
   }
@@ -321,7 +347,9 @@ function detectVisualizationType(input) {
     text.includes("how") ||
     text.includes("working") ||
     text.includes("flow") ||
-    text.includes("algorithm")
+    text.includes("algorithm")||
+    text.includes("workflow") ||
+    text.includes("decisions")
   ) {
     return "flowchart";
   }
@@ -344,11 +372,12 @@ function detectVisualizationType(input) {
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'ok', 
-    hasApiKey: !!process.env.GROQ_API_KEY,
+    hasApiKey: !!process.env.GEMINI_API_KEY,
     pdfParser: true
   });
 });
 
 app.listen(PORT, () => {
   console.log(`🚀 Server running on http://localhost:${PORT}`);
+  console.log(`🔑 Gemini Key: ${process.env.GEMINI_API_KEY ? '✓ Configured' : '✗ Missing'}`);
 });
