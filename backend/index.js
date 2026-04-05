@@ -231,7 +231,7 @@ Generate ONLY JSON. No explanation.
 
 // Generate visualization using OpenRouter
 async function generateVisualization(text) {
-  MODELS = [
+  const MODELS = [
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
         "gemini-2.5-pro",
@@ -251,35 +251,37 @@ async function generateVisualization(text) {
         "google/gemma-4-31b"
         
     ];
-
+    const prompt = buildPrompt(text);
     for (const modelName of MODELS) {
-    try {
-      console.log(`Trying model: ${modelName}`);
+  try {
+    console.log(`Trying model: ${modelName}`);
 
+    if (modelName.startsWith("gemini")) {
       const model = genAI.getGenerativeModel({ model: modelName });
 
       const result = await model.generateContent(prompt);
       const response = await result.response;
       let content = response.text();
 
-      console.log("RAW RESPONSE:", content.slice(0, 200));
-
       content = content.trim();
 
-      // Remove markdown formatting
       if (content.startsWith("```")) {
         content = content.replace(/```json/g, "").replace(/```/g, "").trim();
       }
 
-      const parsedJson = JSON.parse(content);
+      return JSON.parse(content);
+    }
 
-      return parsedJson;
-
-    } catch (e) {
-      console.log(`❌ Model failed: ${modelName} → ${e.message}`);
+    else if (modelName.startsWith("google/gemma")) {
+      // call HuggingFace (or skip for now)
       continue;
     }
+
+  } catch (e) {
+    console.log(`❌ Model failed: ${modelName} → ${e.message}`);
+    continue;
   }
+}
 
   return {
     error: "All Gemini models failed"
