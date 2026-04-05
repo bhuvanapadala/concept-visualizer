@@ -61,7 +61,8 @@ async function extractPDFText(filePath) {
       .replace(/[^\x00-\x7F]/g, '')
       .trim();
     
-    console.log(`PDF extracted: ${extractedText.length} characters`);
+    console.log("Extracted text length:", extractedText.length);
+
     return extractedText;
   } catch (err) {
     console.error("PDF extraction error:", err.message);
@@ -112,74 +113,69 @@ function validateAndFixVisualization(viz) {
 function buildPrompt(userInput) {
     const forcedType = detectVisualizationType(userInput);
   return `
-You are a Visualization Architect.
-
-TASK:
-Convert input into a CLEAN, STRUCTURED, EDUCATIONAL visualization.
-
+You are an expert Visualization Architect and Educator.
+Your job is to convert the given content into a CLEAN, STRUCTURED, and HIGH-QUALITY visualization.
 INPUT:
 ${userInput}
-
 ------------------------------------
-
-TYPE:
-Choose ONE based on meaning:
-- Concepts → mindmap
-- Process/steps → flowchart
-- Learning path → roadmap
-- Data → chart (bar/line/pie)
-
+CORE GOAL:
+Make visualization EASY TO UNDERSTAND
+Focus on CLARITY and LEARNING DEEPLY
+Avoid clutter, unnecessary nodes, and confusion
 ------------------------------------
-
+🎯 AUTO TYPE SELECTION:
+Choose ONE best type based on input or meaning (not just keywords):
+-concepts/topics/categories/definitions/knowledge structure → mindmap
+-steps/sequence/process/workflow/decisions → flowchart
+-phases/stages/timeline/progression/Learning path → use roadmap
+-numeric/comparative data → use chart(bar/line/pie)
+------------------------------------
 RULES:
-
-NODES:
-- Meaningful labels (2–4 words)
-- No vague terms
-- No duplicates
-- Cover key ideas only
-
+NODEs:
+- NO vague labels (❌ "Overview", ❌ "Concept", ❌ "Thing")
+- Keep labels short but informative (2–4 words)
+- Cover all key ideas and no duplicates
+- Add sub-levels where needed
 STRUCTURE:
-
-Mindmap:
-- One root → branches → sub-branches
-- Tree only (no cross links)
-
-Flowchart:
-- Start → steps/decisions → End
-- Decisions → Yes/No
-- No broken paths
-
-Roadmap:
-- Level 0: goal
-- Level 1: phases
-- Level 2: tasks
-- Level 3: milestone per phase
-
-Charts:
-- No edges
-- Numeric values only
-
+MINDMAP:
+- ONE central root
+- Branch into multiple main ideas
+- Add sub-details to each branch
+- STRICTLY Tree structure (NO cross links),can be deeper
+FLOWCHART:
+- MUST start with "Start"
+- MUST end with "End"
+- Include processes + decisions
+- Every decision must have 2 paths (Yes/No)
+- NO broken paths or floating or overlapping paths
+ROADMAP:
+- Level 0 → Single main goal
+- Level 1 → Phases
+- Level 2 → Tasks under each phase
+- Level 3 → One milestone per phase should act as connector between phases
+- Maintain logical progression
+CHARTS:
+- NO edges
+- Nodes must have numeric values
 EDGES:
-- All nodes connected
-- Logical parent-child only
-- No orphan or random links
-
+- Every node must be connected.NO disconnected or orphan nodes
+- NO random or cross connections
+- Every visualization should have 4-6 sublevels and each level can have 5 to 8 nodes and each node can have 3 to 5 child nodes 
+- Logical parent-child relationships only
 ------------------------------------
-
-OUTPUT (JSON ONLY):
-
+OUTPUT(STRICT JSON ONLY):
 {
-  "type": "",
-  "nodes": [{ "id": "n1", "label": "", "level": 0 }],
-  "edges": [{ "source": "n1", "target": "n2" }]
+  "type": "mindmap | flowchart | roadmap | barchart | linechart | piechart",
+  "nodes": [{"id": "n1","label": "meaningful text","level": 0}],
+  "edges": [{"id": "e1","source": "n1","target": "n2","label": ""}]
 }
-
 ------------------------------------
-
-Return ONLY JSON.
+✅ FINAL CHECK (MANDATORY BEFORE OUTPUT):
+- No vague or orphan or unnecessary nodes
+- No missing connections and No broken flow
+- Information is sufficient for learning
+RETURN ONLY JSON. No explanation.
 `;
-}
 
 // Generate visualization using OpenRouter
 async function generateVisualization(text) {
@@ -221,7 +217,7 @@ async function generateVisualization(text) {
             Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
             "Content-Type": "application/json"
           },
-          timeout: 10000
+          timeout: 30000
         }
       );
 
@@ -348,7 +344,7 @@ function detectVisualizationType(input) {
 app.get('/api/health', (req, res) => {
   res.json({ 
     status: 'ok', 
-    hasApiKey: !!process.env.GEMINI_API_KEY,
+    hasApiKey: !!process.env.GROQ_API_KEY,
     pdfParser: true
   });
 });

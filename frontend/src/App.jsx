@@ -18,7 +18,7 @@ function App() {
 
     setLoading(true);
     setError('');
-    setVisualization(null); // ✅ clear old output
+    setVisualization(null); 
 
     const formData = new FormData();
 
@@ -29,7 +29,7 @@ function App() {
     if (file) formData.append('file', file);
 
     try {
-      const response = await fetch('https://ai-concept-backend.onrender.com/api', {
+      const response = await fetch('https://ai-concept-backend.onrender.com/api/generate', {
         method: 'POST',
         body: formData
       });
